@@ -248,8 +248,10 @@ def test_the_totals_line_scrolls_sideways_with_the_list(qapp, shops):
     qapp.processEvents()
     m.side.setSizes([200, 1200])  # the list dragged narrower than its columns
     qapp.processEvents()
-    bar = m.table.horizontalScrollBar()
-    assert bar.maximum() > 0
-    bar.setValue(bar.maximum())
+    assert not m.side_bar.isHidden() and m.side_bar.maximum() > 0  # one bar, under the totals line
+    m.side_bar.setValue(m.side_bar.maximum())
     qapp.processEvents()
-    assert m.totals.horizontalScrollBar().value() == bar.value()
+    assert m.table.horizontalScrollBar().value() == m.totals.horizontalScrollBar().value() == m.side_bar.maximum()
+    m.side.setSizes([900, 500])  # wide enough again: no bar
+    qapp.processEvents()
+    assert m.side_bar.isHidden()

@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QAbstractItemView, QMessageBox, QInputDialog,
     QColorDialog, QCheckBox, QFormLayout, QLineEdit,
     QDialogButtonBox, QFrame, QSizePolicy, QAbstractScrollArea, QRadioButton, QButtonGroup, QSplitter, QMenu,
-    QScrollArea, QWidgetAction,
+    QScrollArea, QWidgetAction, QScrollBar,
 )
 from PySide6.QtCore import QByteArray, QItemSelectionModel, QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPixmap
@@ -2096,10 +2096,27 @@ class MerchantsPanel(QWidget):
         self.totals.setFixedHeight(self.totals.verticalHeader().defaultSectionSize() + 2 * self.totals.frameWidth())
         self.totals.setToolTip("The merchants shown (all, or those you looked for) added up")
         h.sectionResized.connect(lambda col, _old, new: self.totals.setColumnWidth(col, new))
-        # the line under the list scrolls sideways with it (a list narrower than its columns)
-        self.table.horizontalScrollBar().valueChanged.connect(self._totals_follow)
-        self.table.horizontalScrollBar().rangeChanged.connect(lambda *_: self._totals_follow())
-        left.addWidget(self.totals)
+        # a list narrower than its columns (the line beside it dragged): one scroll bar under the
+        # totals line moves the list and that line together
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.totals.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)  # the same pixels as the list
+        self.side_bar = QScrollBar(Qt.Horizontal)
+        self.side_bar.setFixedHeight(8)  # the style's height (the layout would squeeze it to nothing)
+        own = self.table.horizontalScrollBar()
+        own.rangeChanged.connect(lambda *_: self._totals_follow())
+        own.valueChanged.connect(self._totals_follow)
+        self.side_bar.valueChanged.connect(own.setValue)
+        foot = QWidget()  # the totals line and, when the list is too narrow, its scroll bar
+        foot_col = QVBoxLayout(foot)
+        foot_col.setContentsMargins(0, 0, 0, 0)
+        foot_col.setSpacing(2)
+        foot_col.addWidget(self.totals)
+        foot_col.addWidget(self.side_bar)
+        self.side_bar.hide()
+        self._foot = foot
+        foot.setFixedHeight(self.totals.height())
+        left.addWidget(foot)
         _list_menu(self.table, lambda: [(("🚩  Done (Untick)" if self._is_flagged() else "🚩  Look at Again"),
                                           self._toggle_flag, True), None,
                                         ("＋  New Merchant…", self.add_merchant, False),
@@ -2511,7 +2528,18 @@ class MerchantsPanel(QWidget):
         room there too) and scrolled as far as they are."""
         bar = self.table.verticalScrollBar()
         self.totals.setViewportMargins(0, 0, bar.width() if bar.isVisible() else 0, 0)
-        self.totals.horizontalScrollBar().setValue(self.table.horizontalScrollBar().value())
+        own = self.table.horizontalScrollBar()
+        self.side_bar.blockSignals(True)
+        self.side_bar.setRange(own.minimum(), own.maximum())
+        self.side_bar.setPageStep(own.pageStep())
+        self.side_bar.setSingleStep(own.singleStep())
+        self.side_bar.setValue(own.value())
+        self.side_bar.blockSignals(False)
+        need = own.maximum() > 0
+        if need != self.side_bar.isVisibleTo(self._foot):
+            self.side_bar.setVisible(need)
+            self._foot.setFixedHeight(self.totals.height() + (self.side_bar.height() + 2 if need else 0))
+        self.totals.horizontalScrollBar().setValue(own.value())
 
     def _fit_width(self):
         """The list as wide as its contents: the longest name (all merchants, not only those found,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.3 — 2026-12-06
+
+- Manage › Merchants: when the list is narrower than its columns, one scroll bar under the totals
+  line moves the list and that line together (it was the list's own, above the totals line).
+
 ## 0.38.2 — 2026-12-06
 
 - Manage › Merchants: the totals line under the list scrolls sideways with it, when the list is
