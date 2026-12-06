@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.38.1 — 2026-12-06
+
+- **One account's sums in Manage › Accounts are its own:** In (income, money back and transfers
+  into it), Out (expenses and transfers out of it) and Balance, In − Out, the balance the Accounts
+  tab shows. Transfers are now counted by their side; before, Net left them out and Transfer added
+  both sides together.
+- **Edit Account** has the account's colour, Active and Show on Dashboard too, with how many
+  transactions it has; nothing is saved until OK. ＋ opens the same window, with the next colour.
+- **Manage › Merchants:** ＋ makes a new merchant with its first rule. The 🚩 and 👤 buttons are now
+  one **Show** menu, with Without a logo, Without rules and Without transactions too; ticks narrow
+  the list together. Set Category and Its Transactions are in the right-click menu. The line
+  beside the list can be dragged, as in the other tabs.
+- Enter no longer opens Edit in Transactions (it fired while typing elsewhere in the window);
+  double-click or right-click › Edit.
+
 ## 0.38.0 — 2026-11-06
 
 - **Custom opens a window** in front, in every tab: a **month** (the year's twelve, ◀ ▶ for the

@@ -6,10 +6,10 @@ from PySide6.QtWidgets import (
     QHeaderView, QAbstractItemView, QMessageBox, QInputDialog,
     QColorDialog, QCheckBox, QFormLayout, QLineEdit,
     QDialogButtonBox, QFrame, QSizePolicy, QAbstractScrollArea, QRadioButton, QButtonGroup, QSplitter, QMenu,
-    QScrollArea,
+    QScrollArea, QWidgetAction,
 )
 from PySide6.QtCore import QByteArray, QItemSelectionModel, QSize, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPalette
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPixmap
 
 from daftarche.style import get_settings
 from daftarche.widgets import AccountsCombo, SingleSelectCombo, accounts_label
@@ -552,7 +552,13 @@ class AccountsPanel(QWidget):
         if dlg.exec():
             name, acctid, accttype, bankid = dlg.values()
             if name:
-                self.db.get_or_create_account(name)
+                new = self.db.get_account_by_name(name) is None
+                aid = self.db.get_or_create_account(name)
+                if new:
+                    self.db.update_account(aid, **dlg.settings())
+                else:
+                    QMessageBox.information(self, "Account", f"'{name}' exists already: it keeps its own "
+                                                             "colour, Active and Dashboard.")
                 if acctid:
                     self.db.save_account_id(acctid, name, accttype or None, bankid or None)
                 self.on_change()
@@ -569,7 +575,11 @@ class AccountsPanel(QWidget):
             acctid=bank["acctid"] if bank else "",
             accttype=bank["accttype"] if bank else "",
             bankid=bank["bankid"] if bank else "",
-            parent=self
+            parent=self,
+            color=acc["color"],
+            active=acc["active"] if "active" in acc.keys() else 1,
+            visible=acc["visible"] if "visible" in acc.keys() else 1,
+            count=self.db.get_transaction_count_for_account(acc_id),
         )
         if dlg.exec():
             new_name, acctid, accttype, bankid = dlg.values()
@@ -578,6 +588,9 @@ class AccountsPanel(QWidget):
                         self, "account", acc["name"], new_name, "transactions, bank IDs and rules"):
                     return
                 self.db.rename_account(acc["name"], new_name)
+            kept = self.db.get_account_by_name(new_name or acc["name"])  # merged: the one it went into
+            if kept and dlg.changed():
+                self.db.update_account(kept["id"], **dlg.changed())
             if acctid:
                 self.db.save_account_id(acctid, new_name or acc["name"], accttype or None, bankid or None)
             elif bank:
@@ -602,10 +615,14 @@ class AccountsPanel(QWidget):
 
 
 class AccountEditDialog(QDialog):
-    def __init__(self, db, name="", acctid="", accttype="", bankid="", parent=None):
+    """All of an account in one window: its name, bank details, colour, Active and Show on
+    Dashboard (the table's columns), and how many transactions it has. Nothing is saved until OK."""
+
+    def __init__(self, db, name="", acctid="", accttype="", bankid="", parent=None, color=None,
+                 active=True, visible=True, count=None):
         super().__init__(parent)
         self.setWindowTitle("Account")
-        self.setMinimumWidth(340)
+        self.setMinimumWidth(360)
         lay = QVBoxLayout(self)
         form = QFormLayout()
         form.setSpacing(10)
@@ -620,16 +637,55 @@ class AccountEditDialog(QDialog):
         self.f_accttype.setPlaceholderText("e.g. CHECKING")
         self.f_bankid.setPlaceholderText("e.g. 010")
 
+        self._color = color or db.next_account_color()
+        self.f_color = QPushButton()
+        self.f_color.setProperty("class", "secondary")
+        self.f_color.setToolTip("Choose its colour")
+        self.f_color.clicked.connect(self._pick_color)
+        self._show_color()
+        self.f_active = QCheckBox("Active")
+        self.f_active.setChecked(bool(active))
+        self.f_active.setToolTip("The table's Active column")
+        self.f_visible = QCheckBox("Show on Dashboard")
+        self.f_visible.setChecked(bool(visible))
+        self.f_visible.setToolTip("The table's Dashboard column")
+        self._start = self.settings()  # as it opened: only what is changed is saved
+
         form.addRow("Name:", self.f_name)
         form.addRow("Account ID:", self.f_acctid)
         form.addRow("Type:", self.f_accttype)
         form.addRow("Bank ID:", self.f_bankid)
+        form.addRow("Color:", self.f_color)
+        form.addRow("", self.f_active)
+        form.addRow("", self.f_visible)
+        if count is not None:
+            info = QLabel(f"{count:,} transaction{'' if count == 1 else 's'}")
+            info.setProperty("class", "dim-label")
+            form.addRow("", info)
         lay.addLayout(form)
 
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         btns.accepted.connect(self._save)
         btns.rejected.connect(self.reject)
         lay.addWidget(btns)
+
+    def _show_color(self):
+        pix = QPixmap(14, 14)
+        pix.fill(Qt.transparent)
+        paint = QPainter(pix)
+        paint.setRenderHint(QPainter.Antialiasing)
+        paint.setBrush(QColor(self._color))
+        paint.setPen(Qt.NoPen)
+        paint.drawEllipse(0, 0, 14, 14)
+        paint.end()
+        self.f_color.setIcon(QIcon(pix))
+        self.f_color.setText(f" {self._color}  …")
+
+    def _pick_color(self):
+        color = QColorDialog.getColor(QColor(self._color), self, "Choose color")
+        if color.isValid():
+            self._color = color.name()
+            self._show_color()
 
     def _save(self):
         if not self.f_name.text().strip():
@@ -644,6 +700,16 @@ class AccountEditDialog(QDialog):
             self.f_accttype.text().strip(),
             self.f_bankid.text().strip(),
         )
+
+    def settings(self):
+        """What goes to Database.update_account: its colour, Active and Show on Dashboard."""
+        return {"color": self._color, "active": int(self.f_active.isChecked()),
+                "visible": int(self.f_visible.isChecked())}
+
+    def changed(self):
+        """The settings changed in the window (a merge keeps the other account's own)."""
+        start = getattr(self, "_start", {})
+        return {k: v for k, v in self.settings().items() if start.get(k) != v}
 
 
 # CatsRulesPanel
@@ -1985,16 +2051,11 @@ class MerchantsPanel(QWidget):
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self._filter)
         find_row, self._merchant_btns = _head(self.find, [
+            ("＋", "New Merchant (with its first rule)", self.add_merchant),
             ("✏️", "Edit Merchant (name and logo)", self.edit),
-            ("🏷️", "Set Category… (its rules and transactions)", self.set_category),
-            ("📋", "Its Transactions", self.open_transactions),
-            ("🗑️", "Delete Merchant", self.delete),
-            ("🚩", "Only those ticked 🚩 (to look at again)", self._only_flagged_changed),
-            ("👤", "Only people (Edit Merchant: A person, not a shop)", lambda *_: self._filter())])
-        self.btn_only_flagged = self._merchant_btns[-2]
-        self.btn_only_flagged.setCheckable(True)
-        self.btn_only_people = self._merchant_btns[-1]
-        self.btn_only_people.setCheckable(True)
+            ("🗑️", "Delete Merchant", self.delete)])
+        self.btn_show = self._show_menu()
+        find_row.addWidget(self.btn_show)
         left.addLayout(find_row)
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["🚩", "Merchant", "Tx", "R", "Total"])
@@ -2038,17 +2099,25 @@ class MerchantsPanel(QWidget):
         left.addWidget(self.totals)
         _list_menu(self.table, lambda: [(("🚩  Done (Untick)" if self._is_flagged() else "🚩  Look at Again"),
                                           self._toggle_flag, True), None,
+                                        ("＋  New Merchant…", self.add_merchant, False),
                                         ("✏️  Edit Merchant…", self.edit, True),
                                 ("🏷️  Set Category…", self.set_category, True),
                                 ("📋  Its Transactions", self.open_transactions, True), None,
                                         ("🗑️  Delete Merchant", self.delete, True)])
         lw = QWidget()
         lw.setLayout(left)
-        self._left = lw  # as wide as its list (_fit_width): a bigger window widens the rules and transactions
-        layout.addWidget(lw)
-        sep = QFrame()
-        sep.setFrameShape(QFrame.VLine)
-        layout.addWidget(sep)
+        self._left = lw  # as wide as its list (_fit_width) until the line beside it is dragged
+        # the line between the merchants and their rules can be dragged, as in the other tabs; a
+        # bigger window widens the rules and transactions
+        self.side = QSplitter(Qt.Horizontal)
+        self.side.setChildrenCollapsible(False)
+        self.side.setHandleWidth(7)
+        left.setContentsMargins(0, 0, 10, 0)
+        self.side.addWidget(lw)
+        self.side.setStretchFactor(0, 0)
+        self._dragged = False
+        self.side.splitterMoved.connect(lambda *_: setattr(self, "_dragged", True))
+        layout.addWidget(self.side, 1)
 
         right = QVBoxLayout()
         right.setSpacing(8)
@@ -2125,7 +2194,11 @@ class MerchantsPanel(QWidget):
         self.lines.btn_all.clicked.connect(self._show_all)
         self.split = _two_rows(top, self.lines)
         right.addWidget(self.split, 1)
-        layout.addLayout(right, 7)
+        rw = QWidget()
+        right.setContentsMargins(8, 0, 0, 0)
+        rw.setLayout(right)
+        self.side.addWidget(rw)
+        self.side.setStretchFactor(1, 1)
         self.set_show_lines(bool(get_settings().get(SHOW_KEY)))
 
     def showEvent(self, event):
@@ -2283,16 +2356,77 @@ class MerchantsPanel(QWidget):
         self._filter(self.find.text())
         self._show_rules()
 
+    def _show_menu(self):
+        """Show ▾: which merchants the list shows, ticked in a menu that stays open; ticks narrow
+        the list together (🚩 and Without a logo: the ticked ones still without a logo)."""
+        btn = QPushButton()
+        btn.setProperty("class", "secondary")
+        btn.setFixedHeight(30)
+        btn.setToolTip("Which merchants to show")
+        menu = QMenu(btn)
+        self._shows = []
+
+        def tick(text, tip):
+            box = QCheckBox(text)
+            box.setToolTip(tip)
+            box.setStyleSheet("QCheckBox { padding: 5px 14px; }")
+            box.toggled.connect(self._show_changed)
+            act = QWidgetAction(menu)
+            act.setDefaultWidget(box)
+            menu.addAction(act)
+            self._shows.append(box)
+            return box
+
+        self.show_flagged = tick("🚩  Flagged", "Those ticked 🚩 to look at again")
+        self.show_people = tick("👤  People", "People, not shops (Edit Merchant: A person)")
+        self.show_no_logo = tick("🖼️  Without a logo", "Shops with no logo yet (people have 👤 instead)")
+        self.show_no_rules = tick("⚙️  Without rules", "Set by hand only: no rule recognises them")
+        self.show_no_tx = tick("📋  Without transactions", "Only rules: no transaction has them yet")
+        menu.addSeparator()
+        menu.addAction("Show all", self._untick_shows)
+        btn.setMenu(menu)
+        self._show_btn = btn
+        self._show_label(btn)
+        return btn
+
+    def _show_label(self, btn=None):
+        btn = btn or self._show_btn
+        n = sum(box.isChecked() for box in self._shows)
+        btn.setText(f"Show · {n}" if n else "Show")
+        accent = get_settings().get("accent")
+        btn.setStyleSheet(f"QPushButton {{ color: {accent}; border: 1px solid {accent}; }}" if n else "")
+
+    def _show_changed(self, *_):
+        # people have 👤 instead of a logo: the two together would show nothing
+        self.show_no_logo.setEnabled(not self.show_people.isChecked())
+        self.show_people.setEnabled(not self.show_no_logo.isChecked())
+        self._show_label()
+        self._filter()
+
+    def _untick_shows(self):
+        for box in self._shows:
+            box.blockSignals(True)
+            box.setChecked(False)
+            box.blockSignals(False)
+        self._show_changed()
+
     def _filter(self, text=None):
         text = (self.find.text() if text is None else text).strip().casefold()
-        only = self.btn_only_flagged.isChecked()
+        only = self.show_flagged.isChecked()
         flagged = self._flagged()
-        people = self.db.get_people() if self.btn_only_people.isChecked() else None
+        everyone = self.db.get_people() if self.show_people.isChecked() or self.show_no_logo.isChecked() else set()
+        logos = {k.casefold() for k in self.db.get_logos()} if self.show_no_logo.isChecked() else set()
         for r in range(self.table.rowCount()):
             m = self.table.item(r, self.COL_NAME).data(Qt.UserRole)
-            self.table.setRowHidden(r, (bool(text) and text not in self.table.item(r, self.COL_NAME).text().casefold())
-                                    or (only and m["merchant"] not in flagged)
-                                    or (people is not None and m["merchant"].casefold() not in people))
+            name = m["merchant"]
+            hide = (bool(text) and text not in self.table.item(r, self.COL_NAME).text().casefold()) \
+                or (only and name not in flagged) \
+                or (self.show_people.isChecked() and name.casefold() not in everyone) \
+                or (self.show_no_logo.isChecked() and (not name or name.casefold() in logos
+                                                       or name.casefold() in everyone)) \
+                or (self.show_no_rules.isChecked() and m["rules"]) \
+                or (self.show_no_tx.isChecked() and m["count"])
+            self.table.setRowHidden(r, bool(hide))
         self._update_totals()
 
     # ── 🚩 to look at again ───────────────────────────────────────────────────
@@ -2316,7 +2450,7 @@ class MerchantsPanel(QWidget):
         (names.add if item.checkState() == Qt.Checked else names.discard)(m["merchant"])
         self._set_flagged(names)
         item._key = (0 if m["merchant"] in names else 1, m["merchant"].casefold())
-        if self.btn_only_flagged.isChecked():
+        if self.show_flagged.isChecked():
             self._filter()
         else:
             self._update_totals()
@@ -2327,9 +2461,6 @@ class MerchantsPanel(QWidget):
         item = self.table.item(r, self.COL_FLAG) if r >= 0 else None
         if item is not None and item.flags() & Qt.ItemIsUserCheckable:
             item.setCheckState(Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked)
-
-    def _only_flagged_changed(self):
-        self._filter()
 
     def _rename_flag(self, old, new):
         """A ticked merchant renamed (or merged) stays ticked under its new name."""
@@ -2390,7 +2521,11 @@ class MerchantsPanel(QWidget):
         table_width = (sum(header.sectionSize(c) for c in columns) + self.table.verticalScrollBar().sizeHint().width()
                        + 2 * self.table.frameWidth())
         margins = self._left.layout().contentsMargins()
-        self._left.setFixedWidth(max(table_width, 360) + margins.left() + margins.right())
+        width = max(table_width, 360) + margins.left() + margins.right()
+        self._left.setMinimumWidth(360)
+        if not self._dragged:  # the width it needs, until the line is dragged
+            total = sum(self.side.sizes())
+            self.side.setSizes([width, max(total - width, 1)] if total > width else [width, 600])
 
     def _selected(self):
         r = self.table.currentRow()
@@ -2404,6 +2539,11 @@ class MerchantsPanel(QWidget):
         for r in range(self.table.rowCount()):
             m = self.table.item(r, self.COL_NAME).data(Qt.UserRole)
             if m and m["merchant"] == name:
+                if self.table.isRowHidden(r):  # hidden by Show or the search: shown again
+                    self.find.blockSignals(True)
+                    self.find.clear()
+                    self.find.blockSignals(False)
+                    self._untick_shows()
                 self.table.selectRow(r)
                 self.table.scrollToItem(self.table.item(r, self.COL_NAME))
                 return
@@ -2622,6 +2762,16 @@ class MerchantsPanel(QWidget):
     def _selected_rules(self):
         rows = sorted({i.row() for i in self.rules.selectedIndexes()})
         return [self.rules.item(r, 0).data(Qt.UserRole) for r in rows]
+
+    def add_merchant(self):
+        """＋: a new merchant comes with its first rule (a merchant lives in its rules and
+        transactions): Add Rule with the merchant's name left to type."""
+        dlg = RuleEditDialog(self.db, merchant=None, parent=self)
+        if dlg.exec():
+            name, applied = save_rule(self.db, dlg.values(), apply=dlg.to_apply())
+            self.on_change()
+            self.select(name)
+            self._tell_applied(applied)
 
     def add_rule(self):
         m = self._selected()

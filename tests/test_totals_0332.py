@@ -72,13 +72,14 @@ def test_the_total_columns_take_the_same_colours(qapp, shop):
     assert colour(m.used.item(0, m.U_TOTAL).foreground()) == "green"  # income: money in
 
 
-def test_accounts_keep_the_four_sums(qapp, shop):
+def test_accounts_show_in_out_and_balance(qapp, shop):
     dlg = manage(shop)
     a = dlg.accounts_panel
     a.refresh()
     a.table.selectRow(0)
     tx = a.lines.tx
-    assert tx.lbl_net.text().startswith("Net:") and not tx.lbl_income.isHidden() and not tx.lbl_expense.isHidden()
+    assert tx.lbl_net.text().startswith("Balance:") and tx.lbl_income.text().startswith("In:") \
+        and tx.lbl_expense.text().startswith("Out:") and not tx.lbl_income.isHidden()
 
 
 def test_the_merchants_list_is_as_wide_as_its_contents(qapp, shop):

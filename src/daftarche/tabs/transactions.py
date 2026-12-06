@@ -582,8 +582,6 @@ class TransactionsTab(QWidget):
 
         QShortcut(QKeySequence.Delete, self.table, activated=self._delete_selected)
         QShortcut(QKeySequence.Copy, self.table, activated=self._copy_selected)
-        QShortcut(QKeySequence(Qt.Key_Return), self.table, activated=self._edit_selected)
-        QShortcut(QKeySequence(Qt.Key_Enter), self.table, activated=self._edit_selected)
 
         layout.addWidget(self.table, 1)
         self._apply_column_visibility()
