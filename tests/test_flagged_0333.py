@@ -236,3 +236,20 @@ def test_selecting_a_merchant_hidden_by_show_shows_it(qapp, shops):
     m.show_flagged.setChecked(True)  # none flagged: nothing shown
     m.select("Cafe")
     assert "Cafe" in shown(m) and not m.show_flagged.isChecked() and m._selected()["merchant"] == "Cafe"
+
+
+def test_the_totals_line_scrolls_sideways_with_the_list(qapp, shops):
+    from daftarche.tabs.manage import ManageDialog
+    dlg = keep(ManageDialog(shops, lambda: None))
+    m = dlg.merchants_panel
+    dlg.tabs.setCurrentWidget(m)
+    dlg.resize(1400, 700)
+    dlg.show()
+    qapp.processEvents()
+    m.side.setSizes([200, 1200])  # the list dragged narrower than its columns
+    qapp.processEvents()
+    bar = m.table.horizontalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum())
+    qapp.processEvents()
+    assert m.totals.horizontalScrollBar().value() == bar.value()
