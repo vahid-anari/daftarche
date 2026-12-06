@@ -71,7 +71,7 @@ def test_edit_merchant_person_and_the_icon(qapp, two):
     rows = {p.table.item(r, p.COL_NAME).text(): r for r in range(p.table.rowCount())}
     icon = p.table.item(rows["Ali"], p.COL_NAME).icon()
     assert icon.cacheKey() == emoji_icon(PERSON).cacheKey()
-    p.btn_only_people.click()
+    p.show_people.click()
     shown = [p.table.item(r, p.COL_NAME).text() for r in range(p.table.rowCount()) if not p.table.isRowHidden(r)]
     assert shown == ["Ali"]
 

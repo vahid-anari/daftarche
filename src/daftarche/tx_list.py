@@ -127,12 +127,15 @@ class _ManageTransactions(TransactionsTab):
         are 0, and Net when it is only the income or only the expenses."""
         super()._update_summary()
         rows = self._current_rows
+        accounts = [] if self._total else (self._shown or {}).get("account") or []
+        if len(accounts) == 1:  # one account (Manage › Accounts): its In, Out and Balance
+            self._reset_labels()
+            self._account_summary(accounts[0], rows)
+            return
         if rows and all(r.get("transfer_status") == TRANSFER_LOAN for r in rows):
             self._loans_summary(rows)
             return
-        for label in (self.lbl_income, self.lbl_expense, self.lbl_transfer, self.lbl_net):
-            label.setToolTip("")  # what the loans' line set
-        self.lbl_transfer.setStyleSheet("")
+        self._reset_labels()
         if self._total:
             spent = round(sum(r.get("shown_amount", r["amount"]) * (1 if "Expense" in r["type"] else -1)
                               for r in rows if r["type"] and ("Expense" in r["type"] or "Income" in r["type"])), 2)
@@ -152,6 +155,53 @@ class _ManageTransactions(TransactionsTab):
         self.lbl_expense.setVisible(expense)
         self.lbl_net.setVisible(income and expense)
         self.lbl_transfer.setVisible(any(r["type"] and "Transfer" in r["type"] for r in rows))
+
+    def _reset_labels(self):
+        for label in (self.lbl_income, self.lbl_expense, self.lbl_transfer, self.lbl_net):
+            label.setToolTip("")  # what the loans' line set
+        self.lbl_transfer.setStyleSheet("")
+
+    def _account_summary(self, name, rows):
+        """One account's transactions: In (income, money back and transfers into it), Out (expenses
+        and transfers out of it) and Balance, In − Out: the balance Accounts shows, which counts the
+        dated ones only (those without a date are said apart)."""
+        money_in = money_out = 0.0
+        undated = 0
+        for r in rows:
+            kind, amount = r["type"] or "", r["amount"] or 0
+            if "Income" in kind:
+                effect = amount if r["account"] == name else 0
+            elif "Expense" in kind:
+                effect = -amount if r["account"] == name else 0
+            elif "Transfer" in kind:
+                effect = (amount if r["to_account"] == name else 0) - (amount if r["account"] == name else 0)
+            else:
+                effect = 0
+            if not r["date"]:
+                undated += 1 if effect else 0
+                continue
+            if effect > 0:
+                money_in += effect
+            else:
+                money_out -= effect
+        money_in, money_out = round(money_in, 2), round(money_out, 2)
+        balance = round(money_in - money_out, 2)
+        s = get_settings()
+        self.lbl_income.setText(f"In: {money(money_in)}")
+        self.lbl_income.setToolTip("Money into this account: income, money back, and transfers in")
+        self.lbl_expense.setText(f"Out: {money(money_out)}")
+        self.lbl_expense.setToolTip("Money out of this account: expenses and transfers out")
+        self.lbl_net.setText(f"Balance: {money(balance)}")
+        self.lbl_net.setToolTip("In − Out: what is in it now, every transaction counted (the Accounts tab's "
+                                "last month, when its period runs to the end)")
+        colour = s.get("income" if balance > 0 else "expense") if balance else ""
+        self.lbl_net.setStyleSheet(f"color: {colour};" if colour else "")
+        for label in (self.lbl_income, self.lbl_expense, self.lbl_net):
+            label.setVisible(bool(rows))
+        self.lbl_transfer.setText(f"{undated} without a date: not in the balance")
+        self.lbl_transfer.setToolTip("A balance counts the transactions with a date only; give these one")
+        self.lbl_transfer.setStyleSheet("color: palette(placeholder-text);")
+        self.lbl_transfer.setVisible(bool(undated))
 
     def _loans_summary(self, rows):
         """Only loan rows: what went out and came in, and what the people shown owe now, as the

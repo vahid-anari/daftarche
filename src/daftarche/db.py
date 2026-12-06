@@ -1172,10 +1172,13 @@ class Database:
         row = self.conn.execute("SELECT id FROM accounts WHERE name=?", (name,)).fetchone()
         if row:
             return row["id"]
-        used = [r["color"] for r in self.conn.execute("SELECT color FROM accounts").fetchall()]
-        color = next((c for c in TAB20_COLORS if c not in used), TAB20_COLORS[0])
-        cur = self.conn.execute("INSERT INTO accounts(name, color) VALUES(?,?)", (name, color))
+        cur = self.conn.execute("INSERT INTO accounts(name, color) VALUES(?,?)", (name, self.next_account_color()))
         return cur.lastrowid
+
+    def next_account_color(self):
+        """The colour a new account gets: the first of the palette no account has yet."""
+        used = [r["color"] for r in self.conn.execute("SELECT color FROM accounts").fetchall()]
+        return next((c for c in TAB20_COLORS if c not in used), TAB20_COLORS[0])
 
     @atomic
     def update_account(self, account_id, **kwargs):
