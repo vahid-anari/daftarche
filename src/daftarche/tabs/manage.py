@@ -2096,6 +2096,9 @@ class MerchantsPanel(QWidget):
         self.totals.setFixedHeight(self.totals.verticalHeader().defaultSectionSize() + 2 * self.totals.frameWidth())
         self.totals.setToolTip("The merchants shown (all, or those you looked for) added up")
         h.sectionResized.connect(lambda col, _old, new: self.totals.setColumnWidth(col, new))
+        # the line under the list scrolls sideways with it (a list narrower than its columns)
+        self.table.horizontalScrollBar().valueChanged.connect(self._totals_follow)
+        self.table.horizontalScrollBar().rangeChanged.connect(lambda *_: self._totals_follow())
         left.addWidget(self.totals)
         _list_menu(self.table, lambda: [(("🚩  Done (Untick)" if self._is_flagged() else "🚩  Look at Again"),
                                           self._toggle_flag, True), None,
@@ -2502,6 +2505,13 @@ class MerchantsPanel(QWidget):
 
     NAME_MAX = 300
     """The widest the Merchant column gets; a longer name ends in "…" (its tooltip has it whole)."""
+
+    def _totals_follow(self, *_):
+        """The totals line as wide as the list's rows (the list's own scroll bar beside them takes
+        room there too) and scrolled as far as they are."""
+        bar = self.table.verticalScrollBar()
+        self.totals.setViewportMargins(0, 0, bar.width() if bar.isVisible() else 0, 0)
+        self.totals.horizontalScrollBar().setValue(self.table.horizontalScrollBar().value())
 
     def _fit_width(self):
         """The list as wide as its contents: the longest name (all merchants, not only those found,

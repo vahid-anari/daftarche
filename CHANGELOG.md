@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.2 — 2026-12-06
+
+- Manage › Merchants: the totals line under the list scrolls sideways with it, when the list is
+  dragged narrower than its columns.
+
 ## 0.38.1 — 2026-12-06
 
 - **One account's sums in Manage › Accounts are its own:** In (income, money back and transfers
