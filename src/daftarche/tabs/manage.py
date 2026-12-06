@@ -2401,6 +2401,8 @@ class MerchantsPanel(QWidget):
         self.show_people = tick("👤  People", "People, not shops (Edit Merchant: A person)")
         self.show_no_logo = tick("🖼️  Without a logo", "Shops with no logo yet (people have 👤 instead)")
         self.show_no_rules = tick("⚙️  Without rules", "Set by hand only: no rule recognises them")
+        self.show_rule_no_cat = tick("🏷️  Rules without a category",
+                                     "A rule of theirs sets the merchant only: what it recognises goes To review")
         self.show_no_tx = tick("📋  Without transactions", "Only rules: no transaction has them yet")
         menu.addSeparator()
         menu.addAction("Show all", self._untick_shows)
@@ -2445,6 +2447,7 @@ class MerchantsPanel(QWidget):
                 or (self.show_no_logo.isChecked() and (not name or name.casefold() in logos
                                                        or name.casefold() in everyone)) \
                 or (self.show_no_rules.isChecked() and m["rules"]) \
+                or (self.show_rule_no_cat.isChecked() and "(merchant only)" not in m.get("rule_targets", ())) \
                 or (self.show_no_tx.isChecked() and m["count"])
             self.table.setRowHidden(r, bool(hide))
         self._update_totals()

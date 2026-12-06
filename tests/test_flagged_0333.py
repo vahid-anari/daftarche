@@ -255,3 +255,18 @@ def test_the_totals_line_scrolls_sideways_with_the_list(qapp, shops):
     m.side.setSizes([900, 500])  # wide enough again: no bar
     qapp.processEvents()
     assert m.side_bar.isHidden()
+
+
+def test_show_rules_without_a_category(qapp, shops):
+    uc, us = shops.get_uncategorized_ids()
+    shops.add_category("Food", "Expense")
+    food = shops.get_category_by_name("Food", type_name="Expense")["id"]
+    sub = shops.uncategorized_subcategory(food)["id"]
+    shops.save_mapping("Expense", None, name="AMAZON", subcategory_id=us, category_id=uc, merchant="Amazon")
+    shops.save_mapping("Expense", None, name="CAFE", subcategory_id=sub, category_id=food, merchant="Cafe")
+    shops.save_mapping("Expense", None, name="BAKERY X", subcategory_id=sub, category_id=food, merchant="Bakery")
+    shops.save_mapping("Expense", None, name="BAKERY", merchant="Bakery")  # sets the merchant only
+    shops.conn.commit()
+    m = panel(shops)
+    m.show_rule_no_cat.setChecked(True)
+    assert shown(m) == ["Amazon", "Bakery"]
