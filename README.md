@@ -152,8 +152,7 @@ writes one line per sub-category to `mapping.csv`, to say where each goes (merch
 category, money back); `apply mapping.csv` shows the moves and `--apply` makes them after
 backing up the database.
 Pushing a tag `vX.Y.Z` publishes a GitHub Release with that version's section of
-[`CHANGELOG.md`](CHANGELOG.md), and the same workflow builds the package and puts it on PyPI
-(trusted publishing: no token is kept anywhere).
+[`CHANGELOG.md`](CHANGELOG.md); `python -m build && twine upload dist/*` puts it on PyPI.
 
 ## Support
 
