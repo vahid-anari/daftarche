@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.4 — 2026-12-06
+
+- Manage › Merchants › Show: **Rules without a category**, the merchants with a rule that sets the
+  merchant only, so what it recognises goes To review (give the rule a category, or right-click ›
+  Set Category…).
+
 ## 0.38.3 — 2026-12-06
 
 - Manage › Merchants: when the list is narrower than its columns, one scroll bar under the totals
