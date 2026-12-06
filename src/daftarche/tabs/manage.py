@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox, QFrame, QSizePolicy, QAbstractScrollArea, QRadioButton, QButtonGroup, QSplitter, QMenu,
     QScrollArea, QWidgetAction, QScrollBar,
 )
-from PySide6.QtCore import QByteArray, QItemSelectionModel, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QItemSelectionModel, QPoint, QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPixmap
 
 from daftarche.style import get_settings
@@ -2377,23 +2377,26 @@ class MerchantsPanel(QWidget):
         self._show_rules()
 
     def _show_menu(self):
-        """Show ▾: which merchants the list shows, ticked in a menu that stays open; ticks narrow
-        the list together (🚩 and Without a logo: the ticked ones still without a logo)."""
+        """Show ▾: which merchants the list shows, ticked in a panel that drops down under the
+        button and stays open while ticking (a click outside closes it); ticks narrow the list
+        together (🚩 and Without a logo: the ticked ones still without a logo). A panel of its own,
+        not a menu: a menu on the Mac sized its ticks too small and cut off its last line."""
         btn = QPushButton()
         btn.setProperty("class", "secondary")
         btn.setFixedHeight(30)
         btn.setToolTip("Which merchants to show")
-        menu = QMenu(btn)
+        panel = QFrame(self, Qt.Popup)
+        panel.setFrameShape(QFrame.StyledPanel)
+        col = QVBoxLayout(panel)
+        col.setContentsMargins(12, 10, 12, 10)
+        col.setSpacing(8)
         self._shows = []
 
         def tick(text, tip):
             box = QCheckBox(text)
             box.setToolTip(tip)
-            box.setStyleSheet("QCheckBox { padding: 5px 14px; }")
             box.toggled.connect(self._show_changed)
-            act = QWidgetAction(menu)
-            act.setDefaultWidget(box)
-            menu.addAction(act)
+            col.addWidget(box)
             self._shows.append(box)
             return box
 
@@ -2404,9 +2407,21 @@ class MerchantsPanel(QWidget):
         self.show_rule_no_cat = tick("🏷️  Rules without a category",
                                      "A rule of theirs sets the merchant only: what it recognises goes To review")
         self.show_no_tx = tick("📋  Without transactions", "Only rules: no transaction has them yet")
-        menu.addSeparator()
-        menu.addAction("Show all", self._untick_shows)
-        btn.setMenu(menu)
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        col.addWidget(line)
+        every = QPushButton("Show all")
+        every.setProperty("class", "secondary")
+        every.clicked.connect(self._untick_shows)
+        col.addWidget(every)
+        self._show_panel = panel
+
+        def drop():
+            panel.adjustSize()
+            panel.move(btn.mapToGlobal(QPoint(0, btn.height() + 2)))
+            panel.show()
+
+        btn.clicked.connect(drop)
         self._show_btn = btn
         self._show_label(btn)
         return btn
@@ -2414,7 +2429,7 @@ class MerchantsPanel(QWidget):
     def _show_label(self, btn=None):
         btn = btn or self._show_btn
         n = sum(box.isChecked() for box in self._shows)
-        btn.setText(f"Show · {n}" if n else "Show")
+        btn.setText(f"Show · {n}  ▾" if n else "Show  ▾")
         accent = get_settings().get("accent")
         btn.setStyleSheet(f"QPushButton {{ color: {accent}; border: 1px solid {accent}; }}" if n else "")
 

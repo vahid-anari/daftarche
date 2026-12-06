@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.5 — 2026-12-06
+
+- Manage › Merchants › Show opens a panel of its own under the button, wide and tall enough for
+  every line and Show all (the menu cut them off on the Mac); it stays open while ticking, and a
+  click outside closes it.
+
 ## 0.38.4 — 2026-12-06
 
 - Manage › Merchants › Show: **Rules without a category**, the merchants with a rule that sets the

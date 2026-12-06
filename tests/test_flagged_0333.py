@@ -189,14 +189,14 @@ def test_show_menu_ticks_narrow_the_list_together(qapp, shops):
     shops.set_person("Bakery")
     shops.conn.commit()
     m = panel(shops)
-    assert m.btn_show.text() == "Show"
+    assert m.btn_show.text() == "Show  ▾"
     m.show_no_logo.setChecked(True)  # shops only: Bakery is a person, Amazon has one
-    assert shown(m) == ["Cafe", "Deli"] and m.btn_show.text() == "Show · 1"
+    assert shown(m) == ["Cafe", "Deli"] and m.btn_show.text() == "Show · 1  ▾"
     assert not m.show_people.isEnabled()  # people have 👤: the two together show nothing
     m.show_no_tx.setChecked(True)
     assert shown(m) == ["Deli"]
     m._untick_shows()
-    assert len(shown(m)) == 5 and m.btn_show.text() == "Show" and m.show_people.isEnabled()
+    assert len(shown(m)) == 5 and m.btn_show.text() == "Show  ▾" and m.show_people.isEnabled()
     m.show_no_rules.setChecked(True)
     assert "Deli" not in shown(m) and "Amazon" in shown(m)
     m._untick_shows()
@@ -270,3 +270,21 @@ def test_show_rules_without_a_category(qapp, shops):
     m = panel(shops)
     m.show_rule_no_cat.setChecked(True)
     assert shown(m) == ["Amazon", "Bakery"]
+
+
+def test_the_show_panel_has_room_for_every_line(qapp, shops):
+    from PySide6.QtWidgets import QPushButton
+    m = panel(shops)
+    m.show()
+    m.btn_show.click()
+    qapp.processEvents()
+    p = m._show_panel
+    assert p.isVisible()
+    every = next(b for b in p.findChildren(QPushButton) if b.text() == "Show all")
+    for w in m._shows + [every]:  # nothing cut off
+        assert w.geometry().bottom() < p.height() and w.sizeHint().width() <= p.width()
+    m.show_flagged.click()
+    assert p.isVisible()  # stays open while ticking
+    every.click()
+    assert not m.show_flagged.isChecked()
+    p.close()
