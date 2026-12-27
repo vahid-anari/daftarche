@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.6 — 2026-12-27
+
+- Import: when an income rule and an expense rule both know a transaction, the one that matches
+  more of the bank's text wins, as among rules of one type. A deposit from "EQUITABLE LIFE OF
+  CANADA" with an expense rule of that name (insurance paying back) went to an income rule
+  "CANADA"; before, a rule of the transaction's own type always won. On a tie it still does.
+
 ## 0.38.5 — 2026-12-06
 
 - Manage › Merchants › Show opens a panel of its own under the button, wide and tall enough for

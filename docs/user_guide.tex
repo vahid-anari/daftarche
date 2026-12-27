@@ -342,7 +342,10 @@ Transactions tab.
 \subsection{Refunds}
 When a shop gives money back, Daftarche records it as a \emph{negative} expense in the category it was
 spent in, shown as a green \textbf{\color{income}-\$30.00}. Your Shopping total then goes down by the
-refund instead of your income going up. Usually this happens by itself; to turn an income into a
+refund instead of your income going up. Usually this happens by itself: a deposit that an
+expense rule knows becomes money back. When an income rule knows it too, the rule that matches more
+of the bank's words wins (an expense rule \texttt{EQUITABLE LIFE OF CANADA} beats an income rule
+\texttt{CANADA}); on a tie, the income rule. To turn an income into a
 refund by hand, use \textbf{Counts as} in \menu{Edit Merchant / Category}.
 
 \subsection{Does it all add up?}

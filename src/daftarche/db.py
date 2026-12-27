@@ -2662,14 +2662,15 @@ class Database:
         return counts, {"total": len(mine), "from_rules": from_rules, "none": none,
                         "other_rule": len(mine) - from_rules - none, "elsewhere": won - from_rules}
 
-    def lookup_mapping(self, type_name, account_name, name=None, memorandum=None):
+    def lookup_mapping(self, type_name, account_name, name=None, memorandum=None, with_rank=False):
         """The rule for a transaction, or None.
 
         A rule's name and memo patterns are terms separated by ``|``; all of them must appear
         as whole words (case-insensitive), so "Ali" matches "E-TRANSFER ALI" and "ALI MOHAMMAD"
         but not "NATALIE". When several rules match, the most specific wins (rule_rank): the most
         matched text, then a rule for fewer accounts (one for all accounts last), then the newest.
-        The rule comes with ``account_ids``, the set of its accounts (empty: all).
+        The rule comes with ``account_ids``, the set of its accounts (empty: all). ``with_rank``:
+        (rule, its rule_rank), to compare rules of different types (find_rule).
         """
         type_id = self.get_type_id(type_name) if type_name else None
         account_id = None
@@ -2689,7 +2690,7 @@ class Database:
             key = rule_rank(name_len + memo_len, accounts, row["id"])
             if best_key is None or key > best_key:
                 best, best_key = {**dict(row), "account_ids": accounts}, key
-        return best
+        return (best, best_key) if with_rank else best
 
     # ── Dashboard / Analytics ─────────────────────────────────────
     @staticmethod
