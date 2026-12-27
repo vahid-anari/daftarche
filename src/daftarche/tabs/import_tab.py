@@ -255,17 +255,22 @@ class Statement:
 def find_rule(db, type_name, account, name, memo):
     """(rule, type, money back) for a transaction from the bank.
 
-    The rule of its own type wins. A credit with only an expense rule (Amazon paying back) is
-    money back of that expense: a negative Expense in the same category, and the other way
-    round for a debit with only an income rule. (None, type_name, False) when nothing matches.
+    A credit an expense rule knows (Amazon paying back) is money back of that expense: a negative
+    Expense in the same category, and the other way round for a debit an income rule knows. When
+    rules of both types match, the one that matches more of the bank's text wins, as among rules of
+    one type ("EQUITABLE LIFE OF CANADA", an expense rule, beats an income rule "CANADA"); on a tie
+    the rule of the transaction's own type. (None, type_name, False) when nothing matches.
     """
-    rule = db.lookup_mapping(type_name=type_name, account_name=account, name=name or None,
-                             memorandum=memo or None)
-    if rule or type_name not in OPPOSITE:
+    rule, rank = db.lookup_mapping(type_name=type_name, account_name=account, name=name or None,
+                                   memorandum=memo or None, with_rank=True)
+    if type_name not in OPPOSITE:
         return rule, type_name, False
     other = OPPOSITE[type_name]
-    rule = db.lookup_mapping(type_name=other, account_name=account, name=name or None, memorandum=memo or None)
-    return (rule, other, True) if rule else (None, type_name, False)
+    back, back_rank = db.lookup_mapping(type_name=other, account_name=account, name=name or None,
+                                        memorandum=memo or None, with_rank=True)
+    if back and (rule is None or back_rank[0] > rank[0]):
+        return back, other, True
+    return (rule, type_name, False) if rule else (None, type_name, False)
 
 
 # PreviewModel

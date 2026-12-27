@@ -301,3 +301,25 @@ def test_import_preview_refuses_mixed_types_and_keeps_manual_edits(qapp, rules, 
     with mock.patch("daftarche.tabs.import_tab.QMessageBox"):
         tab._reapply_mappings()  # the Western income rule must not flip it back
     assert (rows[pay]["type"], rows[pay]["amount"]) == ("Expense", -3000)
+
+
+def test_the_rule_that_knows_more_of_the_text_wins_across_types(rules):
+    """0.38.6: an expense rule "EQUITABLE LIFE OF CANADA" (insurance paying back) beats an income
+    rule "CANADA" (the CRA) on a deposit from Equitable Life; the CRA's own deposits still go to it,
+    and on a tie the deposit's own type wins."""
+    from daftarche.tabs.import_tab import find_rule
+    uc, us = rules.get_uncategorized_ids()
+    rules.save_mapping("Income", None, name="CANADA", memorandum="Electronic Funds Transfer",
+                       subcategory_id=us, category_id=uc, merchant="CRA")
+    rules.save_mapping("Expense", None, name="EQUITABLE LIFE OF CANADA", memorandum="Electronic Funds Transfer",
+                       subcategory_id=us, category_id=uc, merchant="CUPE")
+    rules.conn.commit()
+    rule, type_name, back = find_rule(rules, "Income", "Checking", "EQUITABLE LIFE OF CANADA",
+                                      "Electronic Funds Transfer")
+    assert (rule["merchant"], type_name, back) == ("CUPE", "Expense", True)
+    rule, type_name, back = find_rule(rules, "Income", "Checking", "CANADA", "Electronic Funds Transfer")
+    assert (rule["merchant"], type_name, back) == ("CRA", "Income", False)
+    rules.save_mapping("Expense", None, name="WESTERN", subcategory_id=us, category_id=uc, merchant="Western shop")
+    rules.conn.commit()
+    rule, type_name, back = find_rule(rules, "Income", "Checking", "PAYROLL WESTERN", "")
+    assert (rule["merchant"], type_name, back) == ("Western", "Income", False)  # a tie: its own type
